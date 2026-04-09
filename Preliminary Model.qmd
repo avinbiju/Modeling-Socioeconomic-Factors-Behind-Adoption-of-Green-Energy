@@ -1,0 +1,84 @@
+---
+title: "Preliminary Model"
+author: ""
+format: pdf
+editor: visual
+---
+
+## Pre-Processing
+
+```{r}
+#|message: FALSE
+library(dplyr)
+library(readr)
+library(tidyr)
+
+df <- read.csv("baseline_metadata_and_annual_results.csv")
+```
+
+```{r}
+#|results: "hide"
+#|warning: FALSE
+#|echo: FALSE
+
+read_tsv("data_dictionary.tsv")
+
+```
+
+## Model Hypothesis
+
+One measure of green energy consciousness is energy-saving practices in home ownership or daily life. In the succeeding sections, a simple linear model is made to judge whether there is a correlation between income level and energy-consciousness. For simplicity, we use the following variables indicative of energy consciousness:
+
+1.  `in.insulation_ceiling` : Ceiling Insulation Rating as measured by the standardized R-value. A higher R-value means higher heat insulation, which means lower heat leakage, which means lower energy demand for heating during winters.
+
+2.  `in.refrigerator` : The presence and rated efficiency of the primary refrigerator. A higher rated refrigerator will consume less energy for the same amount of cooling duty.
+
+3.  `in.usage_level` : Usage of major appliances relative to the national average. (Categorical: High/Medium/Low)
+
+## Data Transformation
+
+First, strings have to be converted to numbers where possible:
+
+```{r}
+#|warning: FALSE
+
+#fridge_ef defined to hold the efficiency rating as a number
+df <- df |>
+  mutate(fridge_ef = parse_number(in.refrigerator))
+
+#income_recs_2020 changed to indicative mid-value of bucket as an estimate of mean value
+df <- df|>
+  mutate(indicative_income = ifelse(in.income_recs_2020 == "100000-149999", 125000, ifelse(in.income_recs_2020 == "150000+", 150000, ifelse(in.income_recs_2020 == "20000-39999", 30000, ifelse(in.income_recs_2020 == "40000-59999", 50000, ifelse(in.income_recs_2020 == "60000-99999", 80000, ifelse(in.income_recs_2020 == "<20000", 10000, NA)))))))
+  
+#change insulation_ceiling holding R-value rating to int
+df$in.insulation_ceiling <- dplyr::case_when(
+  df$in.insulation_ceiling == "None" ~ NA,
+  df$in.insulation_ceiling == "R-13" ~ 13,
+  df$in.insulation_ceiling == "R-19" ~ 19,
+  df$in.insulation_ceiling == "R-30" ~ 30,
+  df$in.insulation_ceiling == "R-38" ~ 38,
+  df$in.insulation_ceiling == "R-47" ~ 47,
+  df$in.insulation_ceiling == "R-7" ~ 7,
+  df$in.insulation_ceiling == "Uninsulated" ~ 0,
+)
+```
+
+Since `in.usage_level` only has three possible values, it can be modeled as a categorical variable.
+
+## Preliminary Model
+
+The preliminary model is made using only the individual effects of the above variables with a linear fit. Results are summarized below:
+
+```{r}
+#generate prelimnary model
+prelim_model <- lm(indicative_income ~ in.insulation_ceiling + fridge_ef + factor(in.usage_level), data = df, na.action = na.omit)
+summary(prelim_model)
+```
+
+-   It can be seen that Refrigerator Efficiency (`fridge_ef`) has a high coefficient estimate combined with a low p-value, making it statistically significant. This matches intuitive expectation since higher-efficiency refrigerators are more expensive in general and this correlates with purchasing power of the customer.+
+
+-   Same foes for `in.insulation_ceiling`, with an even smaller p-value \<2e-16.
+
+-   `usage_level` is less significant with p-values \>0.05 compared to the baseline (High), meaning the variation of usage level with income-bucket is not statistically significant.
+
+-   Adjusted R-square value suggests that model explains less than 1% of the variation in income, suggesting that more variables will need to be considered for a more complete description.
